@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{{TITLE}}</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f6f6f4;
+  --surface-1: #ffffff;
+  --border: #e2e2e0;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --existing: #257de0;
+  --new: #f47230;
+  --demand: #8a8a8a;
+  --edge: #d4d4d2;
+  --edge-strong: #6f6f6f;
+  --grid: #efefed;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111;
+    --surface-1: #191919;
+    --border: #2e2e2e;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --existing: #338ced;
+    --new: #e76624;
+    --demand: #7d7d7d;
+    --edge: #3a3a3a;
+    --edge-strong: #b5b5b5;
+    --grid: #222222;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --surface-0: #111111;
+  --surface-1: #191919;
+  --border: #2e2e2e;
+  --text-primary: #efefef;
+  --text-secondary: #9c9c9c;
+  --existing: #338ced;
+  --new: #e76624;
+  --demand: #7d7d7d;
+  --edge: #3a3a3a;
+  --edge-strong: #b5b5b5;
+  --grid: #222222;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body.viz-root {
+  background: var(--surface-0);
+  color: var(--text-primary);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  padding: 24px;
+}
+main { max-width: 1280px; margin: 0 auto; }
+h1 { font-size: 20px; font-weight: 600; margin: 0 0 2px; }
+.sub { color: var(--text-secondary); margin: 0 0 20px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.tile .k { color: var(--text-secondary); font-size: 12px; }
+.tile .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile .n { color: var(--text-secondary); font-size: 12px; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 16px; align-items: start; }
+@media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+.card h2 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; color: var(--text-secondary); font-size: 12px; margin-bottom: 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { overflow: visible; }
+#map { width: 100%; height: auto; display: block; touch-action: none; }
+#map text { font-size: 11px; fill: var(--text-primary); paint-order: stroke; stroke: var(--surface-1); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.hint { color: var(--text-secondary); font-size: 12px; margin-top: 6px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; font-size: 13px; }
+td:first-child { white-space: normal; }
+th { color: var(--text-secondary); font-weight: 500; font-size: 12px; }
+td.num, th.num { text-align: right; }
+tbody tr { cursor: pointer; }
+tbody tr:hover, tbody tr.sel { background: color-mix(in srgb, var(--text-primary) 7%, transparent); }
+td .sw { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
+.scroll { max-height: 520px; overflow: auto; }
+details { margin-top: 16px; }
+summary { cursor: pointer; font-weight: 600; }
+#tip {
+  position: fixed; pointer-events: none; z-index: 10; display: none;
+  background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.15);
+  min-width: 180px;
+}
+#tip b { display: block; font-size: 13px; margin-bottom: 4px; }
+#tip .row { display: flex; justify-content: space-between; gap: 16px; }
+#tip .row span:first-child { color: var(--text-secondary); }
+@media (forced-colors: active) { #map * { forced-color-adjust: auto; } }
+</style>
+</head>
+<body class="viz-root">
+<main>
+  <h1 id="title"></h1>
+  <p class="sub" id="subtitle"></p>
+  <div class="tiles" id="tiles"></div>
+  <div class="layout">
+    <section class="card">
+      <div class="legend" aria-hidden="true">
+        <span><svg width="12" height="12"><rect x="1" y="1" width="10" height="10" fill="var(--existing)"/></svg>Existing facility</span>
+        <span><svg width="14" height="14"><path d="M7 0 L14 7 L7 14 L0 7 Z" fill="var(--new)"/></svg>New facility (chosen)</span>
+        <span><svg width="10" height="10"><circle cx="5" cy="5" r="4" fill="var(--demand)"/></svg>Demand point</span>
+        <span><svg width="20" height="4"><line x1="0" y1="2" x2="20" y2="2" stroke="var(--edge-strong)" stroke-width="2"/></svg>Assigned to</span>
+      </div>
+      <svg id="map" role="img" aria-label="Map of demand points and the facilities serving them"></svg>
+      <div class="hint">Hover a point for details. Click a facility, on the map or in the table, to highlight the area it serves.</div>
+    </section>
+    <section class="card">
+      <h2>Facilities</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Facility</th><th>Type</th><th class="num">Served</th><th class="num" id="wh">Demand</th><th class="num">Cost</th></tr></thead>
+          <tbody id="fac"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+  <details class="card">
+    <summary>All assignments (table view)</summary>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Demand point</th><th>Served by</th><th class="num">Distance (mi)</th><th class="num">Cost</th></tr></thead>
+        <tbody id="all"></tbody>
+      </table>
+    </div>
+  </details>
+</main>
+<div id="tip" role="tooltip"></div>
+<script type="application/json" id="data">{{DATA}}</script>
+<script>
+(() => {
+  const D = JSON.parse(document.getElementById("data").textContent);
+  const P = D.points;
+  const isMedian = new Set(D.medians);
+  const NS = "http://www.w3.org/2000/svg";
+  const fmt = (x, d = 1) => x.toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
+  const fmtInt = (x) => Math.round(x).toLocaleString();
+  const el = (tag, attrs = {}, parent) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+  const h = (tag, text, cls) => {
+    const e = document.createElement(tag);
+    if (text !== undefined) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  };
+
+  // Header and summary tiles.
+  document.getElementById("title").textContent = D.title;
+  const nExisting = D.medians.filter((j) => P[j].ex).length;
+  document.getElementById("subtitle").textContent =
+    `${P.length} demand points, p = ${D.p}, ${D.weighted ? "costs weighted by demand" : "unweighted distances"}, ${D.method} solver`;
+  const totalW = P.reduce((s, p) => s + p.w, 0);
+  const avgMi = D.weighted
+    ? P.reduce((s, p) => s + p.w * p.mi, 0) / (totalW || 1)
+    : P.reduce((s, p) => s + p.mi, 0) / P.length;
+  const maxMi = P.reduce((m, p) => Math.max(m, p.mi), 0);
+  const tiles = [
+    ["Total cost", fmt(D.objective, 1), D.weighted ? "weight x miles" : "miles"],
+    ["Facilities", `${D.p}`, `${nExisting} existing, ${D.p - nExisting} new`],
+    [D.weighted ? "Avg distance (weighted)" : "Avg distance", `${fmt(avgMi, 1)} mi`, "to nearest facility"],
+    ["Farthest demand", `${fmt(maxMi, 1)} mi`, "worst-served point"],
+    ["Status", D.optimal ? "Optimal" : "Feasible", `${fmt(D.seconds, 2)} s to solve`],
+  ];
+  const tileBox = document.getElementById("tiles");
+  for (const [k, v, n] of tiles) {
+    const t = h("div", undefined, "tile");
+    t.append(h("div", k, "k"), h("div", v, "v"), h("div", n, "n"));
+    tileBox.appendChild(t);
+  }
+
+  // Projection: equirectangular scaled by cos(mid latitude), fitted to the box.
+  const W = 900, PAD = 36;
+  const lats = P.map((p) => p.lat), lons = P.map((p) => p.lon);
+  const lat0 = (Math.min(...lats) + Math.max(...lats)) / 2;
+  const k = Math.cos((lat0 * Math.PI) / 180);
+  const xs = P.map((p) => p.lon * k), ys = P.map((p) => -p.lat);
+  const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
+  const [y0, y1] = [Math.min(...ys), Math.max(...ys)];
+  const aspect = (y1 - y0) / (x1 - x0 || 1);
+  const H = Math.round(Math.min(700, Math.max(360, (W - 2 * PAD) * aspect + 2 * PAD)));
+  const s = Math.min((W - 2 * PAD) / (x1 - x0 || 1), (H - 2 * PAD) / (y1 - y0 || 1));
+  const ox = (W - s * (x1 - x0)) / 2, oy = (H - s * (y1 - y0)) / 2;
+  const X = (p) => ox + (p.lon * k - x0) * s;
+  const Y = (p) => oy + (-p.lat - y0) * s;
+
+  const svg = document.getElementById("map");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  el("rect", { x: 0, y: 0, width: W, height: H, fill: "var(--surface-1)" }, svg);
+
+  // Graticule every degree, recessive.
+  const grid = el("g", { stroke: "var(--grid)", "stroke-width": 1 }, svg);
+  for (let lon = Math.ceil(Math.min(...lons)); lon <= Math.max(...lons); lon++) {
+    const gx = ox + (lon * k - x0) * s;
+    el("line", { x1: gx, y1: 0, x2: gx, y2: H }, grid);
+  }
+  for (let lat = Math.ceil(Math.min(...lats)); lat <= Math.max(...lats); lat++) {
+    const gy = oy + (-lat - y0) * s;
+    el("line", { x1: 0, y1: gy, x2: W, y2: gy }, grid);
+  }
+
+  const roleColor = (j) => (P[j].ex ? "var(--existing)" : "var(--new)");
+  const edges = el("g", { "stroke-width": 1.5, "stroke-linecap": "round" }, svg);
+  const dots = el("g", {}, svg);
+  const facs = el("g", {}, svg);
+  const labels = el("g", {}, svg);
+  const hits = el("g", { fill: "transparent" }, svg);
+
+  const maxW = Math.max(...P.map((p) => p.w));
+  const minW = Math.min(...P.map((p) => p.w));
+  const radius = (w) => (maxW > minW ? 4 + 8 * Math.sqrt((w - minW) / (maxW - minW)) : 4.5);
+
+  const edgeEls = P.map((p, i) => {
+    if (p.a === i) return null;
+    return el("line", { x1: X(p), y1: Y(p), x2: X(P[p.a]), y2: Y(P[p.a]), stroke: "var(--edge)" }, edges);
+  });
+  const dotEls = P.map((p, i) => {
+    if (isMedian.has(i)) return null;
+    return el("circle", { cx: X(p), cy: Y(p), r: radius(p.w), fill: "var(--demand)", stroke: "var(--surface-1)", "stroke-width": 2 }, dots);
+  });
+  for (const j of D.medians) {
+    const p = P[j], cx = X(p), cy = Y(p);
+    const attrs = { fill: roleColor(j), stroke: "var(--surface-1)", "stroke-width": 2 };
+    if (p.ex) el("rect", { x: cx - 7, y: cy - 7, width: 14, height: 14, rx: 2, ...attrs }, facs);
+    else el("path", { d: `M${cx} ${cy - 9} L${cx + 9} ${cy} L${cx} ${cy + 9} L${cx - 9} ${cy} Z`, ...attrs }, facs);
+    const left = cx > W * 0.78;
+    const t = el("text", { x: left ? cx - 11 : cx + 11, y: cy + 4, "text-anchor": left ? "end" : "start" }, labels);
+    t.textContent = p.name;
+  }
+
+  // Per-facility aggregates.
+  const agg = new Map(D.medians.map((j) => [j, { n: 0, w: 0, c: 0 }]));
+  P.forEach((p) => {
+    const g = agg.get(p.a);
+    g.n++; g.w += p.w; g.c += p.c;
+  });
+
+  // Tooltip.
+  const tip = document.getElementById("tip");
+  const showTip = (i, ev) => {
+    const p = P[i];
+    tip.replaceChildren();
+    tip.appendChild(h("b", p.name));
+    const rows = [["ID", p.id]];
+    if (isMedian.has(i)) {
+      const g = agg.get(i);
+      rows.push(["Type", p.ex ? "Existing facility" : "New facility"], ["Points served", `${g.n}`], ["Demand served", fmt(g.w, 0)], ["Cost", fmt(g.c, 1)]);
+    } else {
+      rows.push(["Demand", fmt(p.w, 0)], ["Served by", P[p.a].name], ["Distance", `${fmt(p.mi, 1)} mi`], ["Cost", fmt(p.c, 1)]);
+    }
+    for (const [a, b] of rows) {
+      const r = h("div", undefined, "row");
+      r.append(h("span", a), h("span", b));
+      tip.appendChild(r);
+    }
+    tip.style.display = "block";
+    moveTip(ev);
+  };
+  const moveTip = (ev) => {
+    const r = tip.getBoundingClientRect();
+    let x = ev.clientX + 14, y = ev.clientY + 14;
+    if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 14;
+    if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - 14;
+    tip.style.left = `${x}px`;
+    tip.style.top = `${y}px`;
+  };
+  const hideTip = () => { tip.style.display = "none"; };
+
+  // Highlight a facility's service area.
+  let selected = null;
+  const rowEls = new Map();
+  const highlight = (j) => {
+    selected = selected === j ? null : j;
+    P.forEach((p, i) => {
+      const on = selected === null || p.a === selected;
+      const e = edgeEls[i];
+      if (e) {
+        e.setAttribute("stroke", selected !== null && on ? "var(--edge-strong)" : "var(--edge)");
+        e.setAttribute("stroke-width", selected !== null && on ? 2 : 1.5);
+        e.style.opacity = on ? 1 : 0.25;
+      }
+      if (dotEls[i]) dotEls[i].style.opacity = on ? 1 : 0.25;
+    });
+    for (const [jj, r] of rowEls) r.classList.toggle("sel", jj === selected);
+  };
+
+  // Hit targets larger than the marks; facilities on top.
+  const order = P.map((_, i) => i).sort((a, b) => (isMedian.has(a) ? 1 : 0) - (isMedian.has(b) ? 1 : 0));
+  for (const i of order) {
+    const p = P[i];
+    const r = isMedian.has(i) ? 13 : Math.max(radius(p.w) + 5, 9);
+    const c = el("circle", { cx: X(p), cy: Y(p), r }, hits);
+    c.addEventListener("pointerenter", (ev) => showTip(i, ev));
+    c.addEventListener("pointermove", moveTip);
+    c.addEventListener("pointerleave", hideTip);
+    c.addEventListener("click", () => highlight(isMedian.has(i) ? i : p.a));
+  }
+
+  // Facilities table.
+  document.getElementById("wh").textContent = D.weighted ? "Demand" : "Weight";
+  const fac = document.getElementById("fac");
+  const sorted = [...D.medians].sort((a, b) => agg.get(b).w - agg.get(a).w);
+  for (const j of sorted) {
+    const p = P[j], g = agg.get(j);
+    const tr = document.createElement("tr");
+    const name = h("td");
+    const sw = h("span", undefined, "sw");
+    sw.style.background = roleColor(j);
+    sw.style.borderRadius = p.ex ? "2px" : "0";
+    if (!p.ex) sw.style.transform = "rotate(45deg) scale(0.85)";
+    name.append(sw, document.createTextNode(p.name));
+    tr.append(name, h("td", p.ex ? "Existing" : "New"), h("td", `${g.n}`, "num"), h("td", fmt(g.w, 0), "num"), h("td", fmt(g.c, 1), "num"));
+    tr.addEventListener("click", () => highlight(j));
+    rowEls.set(j, tr);
+    fac.appendChild(tr);
+  }
+
+  // Full assignment table.
+  const all = document.getElementById("all");
+  for (const i of P.map((_, i) => i).sort((a, b) => P[b].mi - P[a].mi)) {
+    const p = P[i];
+    const tr = document.createElement("tr");
+    tr.append(h("td", p.name), h("td", P[p.a].name), h("td", fmt(p.mi, 1), "num"), h("td", fmt(p.c, 1), "num"));
+    tr.addEventListener("click", () => highlight(p.a));
+    all.appendChild(tr);
+  }
+})();
+</script>
+</body>
+</html>

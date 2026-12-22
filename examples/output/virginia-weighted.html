@@ -1,0 +1,342 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Virginia Superchargers: 5 new sites (population weighted)</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --surface-0: #f6f6f4;
+  --surface-1: #ffffff;
+  --border: #e2e2e0;
+  --text-primary: #191919;
+  --text-secondary: #666666;
+  --existing: #257de0;
+  --new: #f47230;
+  --demand: #8a8a8a;
+  --edge: #d4d4d2;
+  --edge-strong: #6f6f6f;
+  --grid: #efefed;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --surface-0: #111111;
+    --surface-1: #191919;
+    --border: #2e2e2e;
+    --text-primary: #efefef;
+    --text-secondary: #9c9c9c;
+    --existing: #338ced;
+    --new: #e76624;
+    --demand: #7d7d7d;
+    --edge: #3a3a3a;
+    --edge-strong: #b5b5b5;
+    --grid: #222222;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --surface-0: #111111;
+  --surface-1: #191919;
+  --border: #2e2e2e;
+  --text-primary: #efefef;
+  --text-secondary: #9c9c9c;
+  --existing: #338ced;
+  --new: #e76624;
+  --demand: #7d7d7d;
+  --edge: #3a3a3a;
+  --edge-strong: #b5b5b5;
+  --grid: #222222;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body.viz-root {
+  background: var(--surface-0);
+  color: var(--text-primary);
+  font: 14px/1.45 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  padding: 24px;
+}
+main { max-width: 1280px; margin: 0 auto; }
+h1 { font-size: 20px; font-weight: 600; margin: 0 0 2px; }
+.sub { color: var(--text-secondary); margin: 0 0 20px; }
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; }
+.tile .k { color: var(--text-secondary); font-size: 12px; }
+.tile .v { font-size: 22px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.tile .n { color: var(--text-secondary); font-size: 12px; }
+.layout { display: grid; grid-template-columns: minmax(0, 1fr) 440px; gap: 16px; align-items: start; }
+@media (max-width: 980px) { .layout { grid-template-columns: 1fr; } }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px; }
+.card h2 { font-size: 14px; font-weight: 600; margin: 0 0 8px; }
+.legend { display: flex; flex-wrap: wrap; gap: 16px; color: var(--text-secondary); font-size: 12px; margin-bottom: 6px; }
+.legend span { display: inline-flex; align-items: center; gap: 6px; }
+.legend svg { overflow: visible; }
+#map { width: 100%; height: auto; display: block; touch-action: none; }
+#map text { font-size: 11px; fill: var(--text-primary); paint-order: stroke; stroke: var(--surface-1); stroke-width: 3px; stroke-linejoin: round; pointer-events: none; }
+.hint { color: var(--text-secondary); font-size: 12px; margin-top: 6px; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+th, td { text-align: left; padding: 6px 6px; border-bottom: 1px solid var(--border); white-space: nowrap; font-size: 13px; }
+td:first-child { white-space: normal; }
+th { color: var(--text-secondary); font-weight: 500; font-size: 12px; }
+td.num, th.num { text-align: right; }
+tbody tr { cursor: pointer; }
+tbody tr:hover, tbody tr.sel { background: color-mix(in srgb, var(--text-primary) 7%, transparent); }
+td .sw { display: inline-block; width: 10px; height: 10px; margin-right: 6px; vertical-align: -1px; }
+.scroll { max-height: 520px; overflow: auto; }
+details { margin-top: 16px; }
+summary { cursor: pointer; font-weight: 600; }
+#tip {
+  position: fixed; pointer-events: none; z-index: 10; display: none;
+  background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
+  border-radius: 8px; padding: 8px 10px; font-size: 12px; box-shadow: 0 4px 16px rgb(0 0 0 / 0.15);
+  min-width: 180px;
+}
+#tip b { display: block; font-size: 13px; margin-bottom: 4px; }
+#tip .row { display: flex; justify-content: space-between; gap: 16px; }
+#tip .row span:first-child { color: var(--text-secondary); }
+@media (forced-colors: active) { #map * { forced-color-adjust: auto; } }
+</style>
+</head>
+<body class="viz-root">
+<main>
+  <h1 id="title"></h1>
+  <p class="sub" id="subtitle"></p>
+  <div class="tiles" id="tiles"></div>
+  <div class="layout">
+    <section class="card">
+      <div class="legend" aria-hidden="true">
+        <span><svg width="12" height="12"><rect x="1" y="1" width="10" height="10" fill="var(--existing)"/></svg>Existing facility</span>
+        <span><svg width="14" height="14"><path d="M7 0 L14 7 L7 14 L0 7 Z" fill="var(--new)"/></svg>New facility (chosen)</span>
+        <span><svg width="10" height="10"><circle cx="5" cy="5" r="4" fill="var(--demand)"/></svg>Demand point</span>
+        <span><svg width="20" height="4"><line x1="0" y1="2" x2="20" y2="2" stroke="var(--edge-strong)" stroke-width="2"/></svg>Assigned to</span>
+      </div>
+      <svg id="map" role="img" aria-label="Map of demand points and the facilities serving them"></svg>
+      <div class="hint">Hover a point for details. Click a facility, on the map or in the table, to highlight the area it serves.</div>
+    </section>
+    <section class="card">
+      <h2>Facilities</h2>
+      <div class="scroll">
+        <table>
+          <thead><tr><th>Facility</th><th>Type</th><th class="num">Served</th><th class="num" id="wh">Demand</th><th class="num">Cost</th></tr></thead>
+          <tbody id="fac"></tbody>
+        </table>
+      </div>
+    </section>
+  </div>
+  <details class="card">
+    <summary>All assignments (table view)</summary>
+    <div class="scroll">
+      <table>
+        <thead><tr><th>Demand point</th><th>Served by</th><th class="num">Distance (mi)</th><th class="num">Cost</th></tr></thead>
+        <tbody id="all"></tbody>
+      </table>
+    </div>
+  </details>
+</main>
+<div id="tip" role="tooltip"></div>
+<script type="application/json" id="data">{"title":"Virginia Superchargers: 5 new sites (population weighted)","method":"exact","weighted":true,"p":16,"objective":100351282.16091254,"optimal":true,"seconds":0.140808625,"medians":[0,1,2,3,4,5,6,7,8,9,10,39,79,87,90,129],"points":[{"id":"0","name":"Supercharger Charlottesville","lat":38.0673201,"lon":-78.4930928,"w":0,"ex":true,"a":0,"mi":0,"c":0},{"id":"1","name":"Supercharger Chester","lat":37.3674726,"lon":-77.416648,"w":0,"ex":true,"a":0,"mi":76.15377554303636,"c":0},{"id":"2","name":"Supercharger Glen Allen","lat":37.6697846,"lon":-77.4616425,"w":0,"ex":true,"a":0,"mi":62.605517213968604,"c":0},{"id":"3","name":"Supercharger Lexington","lat":37.7973062,"lon":-79.4186505,"w":0,"ex":true,"a":0,"mi":53.778880725706784,"c":0},{"id":"4","name":"Supercharger Mt Jackson","lat":38.7602417,"lon":-78.6311195,"w":0,"ex":true,"a":0,"mi":48.45579868006716,"c":0},{"id":"5","name":"Supercharger Norfolk","lat":36.8605204,"lon":-76.2073749,"w":0,"ex":true,"a":0,"mi":150.54395498014296,"c":0},{"id":"6","name":"Supercharger Richmond","lat":37.5280639,"lon":-77.3554433,"w":0,"ex":true,"a":0,"mi":72.42859001995505,"c":0},{"id":"7","name":"Supercharger South Hill","lat":36.7483035,"lon":-78.1036949,"w":0,"ex":true,"a":0,"mi":93.6070723851119,"c":0},{"id":"8","name":"Supercharger Strasburg","lat":39.0052144,"lon":-78.3378302,"w":0,"ex":true,"a":0,"mi":65.34314107288911,"c":0},{"id":"9","name":"Supercharger Woodbridge","lat":38.6408382,"lon":-77.2963031,"w":0,"ex":true,"a":0,"mi":75.99292764042518,"c":0},{"id":"10","name":"Supercharger Wytheville","lat":36.9462562,"lon":-81.0548087,"w":0,"ex":true,"a":0,"mi":160.3475401250343,"c":0},{"id":"11","name":"Accomack County","lat":37.784132,"lon":-75.641008,"w":33164,"ex":false,"a":129,"mi":67.09962661522877,"c":2225292.017067447},{"id":"12","name":"Albemarle County","lat":38.05016,"lon":-78.516763,"w":98970,"ex":false,"a":0,"mi":1.7504226418193953,"c":173239.32886086556},{"id":"13","name":"Alleghany County","lat":37.800535,"lon":-79.929401,"w":16250,"ex":false,"a":3,"mi":27.88535953216662,"c":453137.0923977076},{"id":"14","name":"Amelia County","lat":37.341681,"lon":-77.977011,"w":12690,"ex":false,"a":1,"mi":30.82771372836454,"c":391203.687212946},{"id":"15","name":"Amherst County","lat":37.519237,"lon":-79.102718,"w":32353,"ex":false,"a":3,"mi":25.84114453716293,"c":836038.5492108322},{"id":"16","name":"Appomattox County","lat":37.359958,"lon":-78.833953,"w":14973,"ex":false,"a":3,"mi":44.02455425385297,"c":659179.6508429406},{"id":"17","name":"Arlington County","lat":38.8749,"lon":-77.10082,"w":207627,"ex":false,"a":39,"mi":8.775282081756265,"c":1821985.492788808},{"id":"18","name":"Augusta County","lat":38.12803,"lon":-79.032141,"w":73750,"ex":false,"a":0,"mi":29.608582482425,"c":2183632.9580788435},{"id":"19","name":"Bath County","lat":38.017866,"lon":-79.764614,"w":4731,"ex":false,"a":3,"mi":24.247370157253375,"c":114714.30821396572},{"id":"20","name":"Bedford County","lat":37.314607,"lon":-79.497893,"w":68676,"ex":false,"a":87,"mi":27.190491644051303,"c":1867334.2041468672},{"id":"21","name":"Bland County","lat":37.150725,"lon":-81.089354,"w":6824,"ex":false,"a":10,"mi":14.255268825366551,"c":97277.95446430135},{"id":"22","name":"Botetourt County","lat":37.448222,"lon":-79.851418,"w":33148,"ex":false,"a":87,"mi":14.380668755627374,"c":476690.40791153617},{"id":"23","name":"Brunswick County","lat":36.756799,"lon":-77.86074,"w":17434,"ex":false,"a":7,"mi":13.462628239233029,"c":234707.46072278862},{"id":"24","name":"Buchanan County","lat":37.264125,"lon":-82.058814,"w":24098,"ex":false,"a":90,"mi":22.788156770957503,"c":549149.0018665339},{"id":"25","name":"Buckingham County","lat":37.582102,"lon":-78.483454,"w":17146,"ex":false,"a":0,"mi":33.52940859488808,"c":574895.2397679511},{"id":"26","name":"Campbell County","lat":37.25795,"lon":-79.165807,"w":54842,"ex":false,"a":79,"mi":36.164896715473276,"c":1983355.2656699854},{"id":"27","name":"Caroline County","lat":38.008601,"lon":-77.433166,"w":28545,"ex":false,"a":2,"mi":23.461427254474163,"c":669706.440978965},{"id":"28","name":"Carroll County","lat":36.712893,"lon":-80.763589,"w":30042,"ex":false,"a":10,"mi":22.78957268085214,"c":684644.3424781599},{"id":"29","name":"Charles City County","lat":37.381884,"lon":-77.102373,"w":7256,"ex":false,"a":6,"mi":17.166203556076876,"c":124557.97300289382},{"id":"30","name":"Charlotte County","lat":37.017568,"lon":-78.630844,"w":12586,"ex":false,"a":7,"mi":34.56653719014276,"c":435054.4370751368},{"id":"31","name":"Chesterfield County","lat":37.418224,"lon":-77.550555,"w":316236,"ex":false,"a":1,"mi":8.144233194370388,"c":2575499.728454914},{"id":"32","name":"Clarke County","lat":39.129687,"lon":-77.988093,"w":14034,"ex":false,"a":8,"mi":20.63863183847453,"c":289642.5592211516},{"id":"33","name":"Craig County","lat":37.476038,"lon":-80.174522,"w":5190,"ex":false,"a":87,"mi":17.407225748291584,"c":90343.50163363332},{"id":"34","name":"Culpeper County","lat":38.500155,"lon":-77.997848,"w":46689,"ex":false,"a":4,"mi":38.61669905266467,"c":1802975.0620698608},{"id":"35","name":"Cumberland County","lat":37.483249,"lon":-78.257306,"w":10052,"ex":false,"a":0,"mi":42.35995665368848,"c":425802.2842828766},{"id":"36","name":"Dickenson County","lat":37.142003,"lon":-82.379283,"w":15903,"ex":false,"a":90,"mi":21.388626321770776,"c":340143.32439512067},{"id":"37","name":"Dinwiddie County","lat":37.135094,"lon":-77.560538,"w":28001,"ex":false,"a":1,"mi":17.900075953935904,"c":501220.02678615926},{"id":"38","name":"Essex County","lat":37.911272,"lon":-76.90549,"w":11151,"ex":false,"a":2,"mi":34.64855992550692,"c":386366.0917293277},{"id":"39","name":"Fairfax County","lat":38.843734,"lon":-77.258936,"w":1081726,"ex":false,"a":39,"mi":0,"c":0},{"id":"40","name":"Fauquier County","lat":38.696041,"lon":-77.777194,"w":65203,"ex":false,"a":9,"mi":26.221109457892133,"c":1709694.9999829407},{"id":"41","name":"Floyd County","lat":36.944158,"lon":-80.342686,"w":15279,"ex":false,"a":87,"mi":29.83020551684776,"c":455775.7100919169},{"id":"42","name":"Fluvanna County","lat":37.888175,"lon":-78.301879,"w":25691,"ex":false,"a":0,"mi":16.175887981385433,"c":415574.7381297732},{"id":"43","name":"Franklin County","lat":37.016004,"lon":-79.861232,"w":56159,"ex":false,"a":87,"mi":19.010128083078932,"c":1067589.7830176298},{"id":"44","name":"Frederick County","lat":39.168677,"lon":-78.193089,"w":78305,"ex":false,"a":8,"mi":13.70447477017968,"c":1073128.8968789198},{"id":"45","name":"Giles County","lat":37.317609,"lon":-80.71689,"w":17286,"ex":false,"a":10,"mi":31.698741509558488,"c":547944.445734228},{"id":"46","name":"Gloucester County","lat":37.377825,"lon":-76.530947,"w":36858,"ex":false,"a":129,"mi":20.004732137997063,"c":737334.4171422957},{"id":"47","name":"Goochland County","lat":37.703091,"lon":-77.85186,"w":21717,"ex":false,"a":2,"mi":21.46010988405365,"c":466049.20635199314},{"id":"48","name":"Grayson County","lat":36.648239,"lon":-81.1193,"w":15533,"ex":false,"a":10,"mi":20.897831497289765,"c":324606.0166474019},{"id":"49","name":"Greene County","lat":38.254353,"lon":-78.422182,"w":18403,"ex":false,"a":0,"mi":13.484688150159906,"c":248158.71602739274},{"id":"50","name":"Greensville County","lat":36.721194,"lon":-77.537371,"w":12243,"ex":false,"a":7,"mi":31.414450081498632,"c":384607.11234778777},{"id":"51","name":"Halifax County","lat":36.75003,"lon":-78.927107,"w":36241,"ex":false,"a":79,"mi":26.753334326759468,"c":969567.5893360899},{"id":"52","name":"Hanover County","lat":37.687345,"lon":-77.420161,"w":99863,"ex":false,"a":2,"mi":2.572474976683883,"c":256895.0685965826},{"id":"53","name":"Henrico County","lat":37.60276,"lon":-77.495683,"w":306935,"ex":false,"a":2,"mi":4.991460393298377,"c":1532053.8958170374},{"id":"54","name":"Henry County","lat":36.690407,"lon":-79.903132,"w":54151,"ex":false,"a":79,"mi":27.903439882724133,"c":1510999.1730893946},{"id":"55","name":"Highland County","lat":38.386074,"lon":-79.568796,"w":2321,"ex":false,"a":3,"mi":41.491091811326235,"c":96300.8240940882},{"id":"56","name":"Isle of Wight County","lat":36.921892,"lon":-76.655375,"w":35270,"ex":false,"a":129,"mi":14.55040404425729,"c":513192.7506409546},{"id":"57","name":"James City County","lat":37.294786,"lon":-76.757657,"w":67009,"ex":false,"a":129,"mi":20.20927636179754,"c":1354203.3997276912},{"id":"58","name":"King and Queen County","lat":37.699158,"lon":-76.89237,"w":6945,"ex":false,"a":6,"mi":27.966143862100413,"c":194224.86912228737},{"id":"59","name":"King George County","lat":38.291254,"lon":-77.162858,"w":23584,"ex":false,"a":9,"mi":25.20965497007367,"c":594544.5028142175},{"id":"60","name":"King William County","lat":37.702616,"lon":-77.05673,"w":15935,"ex":false,"a":6,"mi":20.31583388750828,"c":323732.8129974444},{"id":"61","name":"Lancaster County","lat":37.70389,"lon":-76.437123,"w":11391,"ex":false,"a":129,"mi":42.56334599196941,"c":484839.07419452356},{"id":"62","name":"Lee County","lat":36.715746,"lon":-83.103165,"w":25587,"ex":false,"a":90,"mi":58.01854463706232,"c":1484520.5016285137},{"id":"63","name":"Loudoun County","lat":39.047874,"lon":-77.510676,"w":312311,"ex":false,"a":39,"mi":19.54326276793091,"c":6103575.93831527},{"id":"64","name":"Louisa County","lat":37.979376,"lon":-77.965373,"w":33153,"ex":false,"a":0,"mi":29.35882862474436,"c":973333.2453961497},{"id":"65","name":"Lunenburg County","lat":36.970055,"lon":-78.21653,"w":12914,"ex":false,"a":7,"mi":16.542641946825448,"c":213631.67810130384},{"id":"66","name":"Madison County","lat":38.378917,"lon":-78.23516,"w":13308,"ex":false,"a":0,"mi":25.681199185304244,"c":341765.39875802887},{"id":"67","name":"Mathews County","lat":37.444144,"lon":-76.342952,"w":8978,"ex":false,"a":129,"mi":25.898337171241923,"c":232515.27112341},{"id":"68","name":"Mecklenburg County","lat":36.691889,"lon":-78.320815,"w":32727,"ex":false,"a":7,"mi":12.640686683948127,"c":413691.75310557033},{"id":"69","name":"Middlesex County","lat":37.601651,"lon":-76.504547,"w":10959,"ex":false,"a":129,"mi":35.379854191865554,"c":387727.8220886546},{"id":"70","name":"Montgomery County","lat":37.189631,"lon":-80.412336,"w":94392,"ex":false,"a":87,"mi":23.933749460958982,"c":2259154.4791188403},{"id":"71","name":"Nelson County","lat":37.810028,"lon":-78.871691,"w":15020,"ex":false,"a":0,"mi":27.233067730117416,"c":409040.6773063636},{"id":"72","name":"New Kent County","lat":37.497253,"lon":-77.037031,"w":18429,"ex":false,"a":6,"mi":17.580277088132902,"c":323986.92645720125},{"id":"73","name":"Northampton County","lat":37.389508,"lon":-75.917594,"w":12389,"ex":false,"a":129,"mi":37.96459084747038,"c":470343.3160093106},{"id":"74","name":"Northumberland County","lat":37.890865,"lon":-76.414247,"w":12330,"ex":false,"a":129,"mi":55.54029054373768,"c":684811.7824042856},{"id":"75","name":"Nottoway County","lat":37.144866,"lon":-78.075207,"w":15853,"ex":false,"a":7,"mi":27.444899749819175,"c":435083.9957338834},{"id":"76","name":"Orange County","lat":38.267152,"lon":-77.966785,"w":33481,"ex":false,"a":0,"mi":31.74928577290278,"c":1062997.836962558},{"id":"77","name":"Page County","lat":38.604441,"lon":-78.500392,"w":24042,"ex":false,"a":4,"mi":12.868381363365389,"c":309381.62473803066},{"id":"78","name":"Patrick County","lat":36.655724,"lon":-80.282113,"w":18490,"ex":false,"a":87,"mi":45.502414608194904,"c":841339.6461055238},{"id":"79","name":"Pittsylvania County","lat":36.772086,"lon":-79.409643,"w":63506,"ex":false,"a":79,"mi":0,"c":0},{"id":"80","name":"Powhatan County","lat":37.546342,"lon":-77.872664,"w":28046,"ex":false,"a":2,"mi":24.060068992839877,"c":674788.6949731872},{"id":"81","name":"Prince Edward County","lat":37.259323,"lon":-78.423416,"w":23368,"ex":false,"a":7,"mi":39.46983139557912,"c":922331.0200518928},{"id":"82","name":"Prince George County","lat":37.215406,"lon":-77.293227,"w":35725,"ex":false,"a":1,"mi":12.506707919871618,"c":446802.14043741353},{"id":"83","name":"Prince William County","lat":38.691636,"lon":-77.409683,"w":402002,"ex":false,"a":9,"mi":7.052053227012508,"c":2834939.5013654823},{"id":"84","name":"Pulaski County","lat":37.081529,"lon":-80.705779,"w":34872,"ex":false,"a":10,"mi":21.404442849488333,"c":746415.7310473572},{"id":"85","name":"Rappahannock County","lat":38.692393,"lon":-78.124495,"w":7373,"ex":false,"a":8,"mi":24.473205924541716,"c":180440.94728164608},{"id":"86","name":"Richmond County","lat":37.94866,"lon":-76.715071,"w":9254,"ex":false,"a":2,"mi":45.0788310055281,"c":417159.50212515704},{"id":"87","name":"Roanoke County","lat":37.271414,"lon":-79.989575,"w":92376,"ex":false,"a":87,"mi":0,"c":0},{"id":"88","name":"Rockbridge County","lat":37.786365,"lon":-79.428059,"w":22307,"ex":false,"a":3,"mi":0.9139887059101162,"c":20388.34606273696},{"id":"89","name":"Rockingham County","lat":38.454851,"lon":-78.837195,"w":76314,"ex":false,"a":4,"mi":23.85424381614239,"c":1820412.7625850902},{"id":"90","name":"Russell County","lat":36.935284,"lon":-82.090612,"w":28897,"ex":false,"a":90,"mi":0,"c":0},{"id":"91","name":"Scott County","lat":36.684532,"lon":-82.594258,"w":23177,"ex":false,"a":90,"mi":32.808174515073055,"c":760395.0607358482},{"id":"92","name":"Shenandoah County","lat":38.86825,"lon":-78.529664,"w":41993,"ex":false,"a":4,"mi":9.247929674131601,"c":388348.31080580835},{"id":"93","name":"Smyth County","lat":36.829257,"lon":-81.574231,"w":32208,"ex":false,"a":90,"mi":29.463335581274695,"c":948955.1124016953},{"id":"94","name":"Southampton County","lat":36.71473,"lon":-77.070645,"w":18570,"ex":false,"a":129,"mi":40.97847621459459,"c":760970.3033050216},{"id":"95","name":"Spotsylvania County","lat":38.238928,"lon":-77.571234,"w":122397,"ex":false,"a":9,"mi":31.50405968681382,"c":3856002.3934869515},{"id":"96","name":"Stafford County","lat":38.416536,"lon":-77.447823,"w":128961,"ex":false,"a":9,"mi":17.528666421242676,"c":2260514.3503498766},{"id":"97","name":"Surry County","lat":37.118648,"lon":-76.867196,"w":7058,"ex":false,"a":129,"mi":20.555765129772723,"c":145082.59028593588},{"id":"98","name":"Sussex County","lat":36.972121,"lon":-77.210307,"w":12087,"ex":false,"a":1,"mi":29.58427417055868,"c":357585.12189954275},{"id":"99","name":"Tazewell County","lat":37.147549,"lon":-81.566563,"w":45078,"ex":false,"a":10,"mi":31.462211270748124,"c":1418253.559662784},{"id":"100","name":"Warren County","lat":38.925068,"lon":-78.179261,"w":37575,"ex":false,"a":8,"mi":10.16031672372457,"c":381773.9008939507},{"id":"101","name":"Washington County","lat":36.703579,"lon":-81.972246,"w":54876,"ex":false,"a":90,"mi":17.296193744762117,"c":949145.927937566},{"id":"102","name":"Westmoreland County","lat":38.155269,"lon":-76.844011,"w":17454,"ex":false,"a":9,"mi":41.53775780562848,"c":725000.0247394395},{"id":"103","name":"Wise County","lat":36.952922,"lon":-82.609349,"w":41452,"ex":false,"a":90,"mi":28.67096896363757,"c":1188469.0054807046},{"id":"104","name":"Wythe County","lat":36.919123,"lon":-81.066298,"w":29235,"ex":false,"a":10,"mi":1.9791972361530576,"c":57861.83119893464},{"id":"105","name":"York County","lat":37.172279,"lon":-76.49193,"w":65464,"ex":false,"a":129,"mi":5.714277281514336,"c":374079.44795705454},{"id":"106","name":"Alexandria city","lat":38.820052,"lon":-77.09256,"w":139966,"ex":false,"a":39,"mi":9.10309666247561,"c":1274124.0274600612},{"id":"107","name":"Bedford city","lat":37.337281,"lon":-79.520701,"w":6222,"ex":false,"a":87,"mi":26.167434777528495,"c":162813.7791857823},{"id":"108","name":"Bristol city","lat":36.610479,"lon":-82.169512,"w":17835,"ex":false,"a":90,"mi":22.862706723043477,"c":407756.3744054804},{"id":"109","name":"Buena Vista city","lat":37.734133,"lon":-79.352493,"w":6650,"ex":false,"a":3,"mi":5.6664995761385155,"c":37682.22218132113},{"id":"110","name":"Charlottesville city","lat":38.033545,"lon":-78.490591,"w":43475,"ex":false,"a":0,"mi":2.337597010648326,"c":101627.03003793597},{"id":"111","name":"Chesapeake city","lat":36.757515,"lon":-76.282263,"w":222209,"ex":false,"a":5,"mi":8.234884317938313,"c":1829865.4094047546},{"id":"112","name":"Colonial Heights city","lat":37.264094,"lon":-77.401027,"w":17411,"ex":false,"a":1,"mi":7.194153259557372,"c":125257.4024021534},{"id":"113","name":"Covington city","lat":37.781277,"lon":-79.98934,"w":5961,"ex":false,"a":3,"mi":31.180568187604123,"c":185867.36696630818},{"id":"114","name":"Danville city","lat":36.591119,"lon":-79.409867,"w":43055,"ex":false,"a":79,"mi":12.503599223324088,"c":538342.4645602186},{"id":"115","name":"Emporia city","lat":36.691841,"lon":-77.541306,"w":5927,"ex":false,"a":7,"mi":31.389984427476524,"c":186048.43770165337},{"id":"116","name":"Fairfax city","lat":38.852046,"lon":-77.302597,"w":22565,"ex":false,"a":39,"mi":2.418605696072252,"c":54575.83753187037},{"id":"117","name":"Falls Church city","lat":38.883689,"lon":-77.173924,"w":12332,"ex":false,"a":39,"mi":5.342126402310133,"c":65879.10279328856},{"id":"118","name":"Franklin city","lat":36.678687,"lon":-76.936518,"w":8582,"ex":false,"a":129,"mi":37.40365696336577,"c":320998.184059605},{"id":"119","name":"Fredericksburg city","lat":38.298644,"lon":-77.4809,"w":24286,"ex":false,"a":9,"mi":25.665592340586723,"c":623314.5755834891},{"id":"120","name":"Galax city","lat":36.665998,"lon":-80.918362,"w":7042,"ex":false,"a":10,"mi":20.783145596695334,"c":146354.91129192855},{"id":"121","name":"Hampton city","lat":37.042681,"lon":-76.366965,"w":137436,"ex":false,"a":129,"mi":7.815951698675828,"c":1074193.1376592112},{"id":"122","name":"Harrisonburg city","lat":38.440627,"lon":-78.868871,"w":48914,"ex":false,"a":4,"mi":25.54369464175095,"c":1249444.279706606},{"id":"123","name":"Hopewell city","lat":37.289087,"lon":-77.304582,"w":22591,"ex":false,"a":1,"mi":8.200072140763414,"c":185247.82973198628},{"id":"124","name":"Lexington city","lat":37.784093,"lon":-79.442982,"w":7042,"ex":false,"a":3,"mi":1.6119725511605614,"c":11351.510705272673},{"id":"125","name":"Lynchburg city","lat":37.394382,"lon":-79.188942,"w":75568,"ex":false,"a":3,"mi":30.54777206959964,"c":2308434.0397555055},{"id":"126","name":"Manassas city","lat":38.753009,"lon":-77.474795,"w":37821,"ex":false,"a":9,"mi":12.357562625582483,"c":467375.3760621551},{"id":"127","name":"Manassas Park city","lat":38.772139,"lon":-77.448892,"w":14273,"ex":false,"a":39,"mi":11.360901759026236,"c":162154.15080658146},{"id":"128","name":"Martinsville city","lat":36.683587,"lon":-79.86482,"w":13821,"ex":false,"a":79,"mi":25.9374568998889,"c":358481.5918133645},{"id":"129","name":"Newport News city","lat":37.089637,"lon":-76.495942,"w":180719,"ex":false,"a":129,"mi":0,"c":0},{"id":"130","name":"Norfolk city","lat":36.891356,"lon":-76.262277,"w":242803,"ex":false,"a":5,"mi":3.707701515959245,"c":900241.0511794526},{"id":"131","name":"Norton city","lat":36.938169,"lon":-82.624348,"w":3958,"ex":false,"a":90,"mi":29.47683927217423,"c":116669.32983926561},{"id":"132","name":"Petersburg city","lat":37.210514,"lon":-77.396848,"w":32420,"ex":false,"a":1,"mi":10.899255591428538,"c":353353.8662741132},{"id":"133","name":"Poquoson city","lat":37.131625,"lon":-76.381322,"w":12150,"ex":false,"a":129,"mi":6.949998802714865,"c":84442.48545298561},{"id":"134","name":"Portsmouth city","lat":36.833227,"lon":-76.35389,"w":95535,"ex":false,"a":5,"mi":8.31759522862492,"c":794621.4601666818},{"id":"135","name":"Radford city","lat":37.128676,"lon":-80.558831,"w":16408,"ex":false,"a":10,"mi":30.11870982490096,"c":494187.790806975},{"id":"136","name":"Richmond city","lat":37.53579,"lon":-77.466976,"w":204214,"ex":false,"a":6,"mi":6.134358376877085,"c":1252721.861575577},{"id":"137","name":"Roanoke city","lat":37.278728,"lon":-79.960131,"w":97032,"ex":false,"a":87,"mi":1.6958756365914538,"c":164554.20476974195},{"id":"138","name":"Salem city","lat":37.286115,"lon":-80.05573,"w":24802,"ex":false,"a":87,"mi":3.7761996092768517,"c":93657.30270928447},{"id":"139","name":"Staunton city","lat":38.157796,"lon":-79.077956,"w":23746,"ex":false,"a":3,"mi":31.059144342299025,"c":737530.4415522326},{"id":"140","name":"Suffolk city","lat":36.776711,"lon":-76.556872,"w":84585,"ex":false,"a":5,"mi":20.179914814402053,"c":1706918.0945761977},{"id":"141","name":"Virginia Beach city","lat":36.821554,"lon":-76.099445,"w":437994,"ex":false,"a":5,"mi":6.5472101849446345,"c":2867638.77774464},{"id":"142","name":"Waynesboro city","lat":38.072013,"lon":-78.896755,"w":21006,"ex":false,"a":0,"mi":21.959355676447927,"c":461278.22533946513},{"id":"143","name":"Williamsburg city","lat":37.275866,"lon":-76.713075,"w":14068,"ex":false,"a":129,"mi":17.562124428275034,"c":247063.96645697317},{"id":"144","name":"Winchester city","lat":39.175174,"lon":-78.170343,"w":26203,"ex":false,"a":8,"mi":14.784199752826028,"c":387390.3861233004}]}</script>
+<script>
+(() => {
+  const D = JSON.parse(document.getElementById("data").textContent);
+  const P = D.points;
+  const isMedian = new Set(D.medians);
+  const NS = "http://www.w3.org/2000/svg";
+  const fmt = (x, d = 1) => x.toLocaleString(undefined, { maximumFractionDigits: d, minimumFractionDigits: d });
+  const fmtInt = (x) => Math.round(x).toLocaleString();
+  const el = (tag, attrs = {}, parent) => {
+    const e = document.createElementNS(NS, tag);
+    for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+  const h = (tag, text, cls) => {
+    const e = document.createElement(tag);
+    if (text !== undefined) e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  };
+
+  // Header and summary tiles.
+  document.getElementById("title").textContent = D.title;
+  const nExisting = D.medians.filter((j) => P[j].ex).length;
+  document.getElementById("subtitle").textContent =
+    `${P.length} demand points, p = ${D.p}, ${D.weighted ? "costs weighted by demand" : "unweighted distances"}, ${D.method} solver`;
+  const totalW = P.reduce((s, p) => s + p.w, 0);
+  const avgMi = D.weighted
+    ? P.reduce((s, p) => s + p.w * p.mi, 0) / (totalW || 1)
+    : P.reduce((s, p) => s + p.mi, 0) / P.length;
+  const maxMi = P.reduce((m, p) => Math.max(m, p.mi), 0);
+  const tiles = [
+    ["Total cost", fmt(D.objective, 1), D.weighted ? "weight x miles" : "miles"],
+    ["Facilities", `${D.p}`, `${nExisting} existing, ${D.p - nExisting} new`],
+    [D.weighted ? "Avg distance (weighted)" : "Avg distance", `${fmt(avgMi, 1)} mi`, "to nearest facility"],
+    ["Farthest demand", `${fmt(maxMi, 1)} mi`, "worst-served point"],
+    ["Status", D.optimal ? "Optimal" : "Feasible", `${fmt(D.seconds, 2)} s to solve`],
+  ];
+  const tileBox = document.getElementById("tiles");
+  for (const [k, v, n] of tiles) {
+    const t = h("div", undefined, "tile");
+    t.append(h("div", k, "k"), h("div", v, "v"), h("div", n, "n"));
+    tileBox.appendChild(t);
+  }
+
+  // Projection: equirectangular scaled by cos(mid latitude), fitted to the box.
+  const W = 900, PAD = 36;
+  const lats = P.map((p) => p.lat), lons = P.map((p) => p.lon);
+  const lat0 = (Math.min(...lats) + Math.max(...lats)) / 2;
+  const k = Math.cos((lat0 * Math.PI) / 180);
+  const xs = P.map((p) => p.lon * k), ys = P.map((p) => -p.lat);
+  const [x0, x1] = [Math.min(...xs), Math.max(...xs)];
+  const [y0, y1] = [Math.min(...ys), Math.max(...ys)];
+  const aspect = (y1 - y0) / (x1 - x0 || 1);
+  const H = Math.round(Math.min(700, Math.max(360, (W - 2 * PAD) * aspect + 2 * PAD)));
+  const s = Math.min((W - 2 * PAD) / (x1 - x0 || 1), (H - 2 * PAD) / (y1 - y0 || 1));
+  const ox = (W - s * (x1 - x0)) / 2, oy = (H - s * (y1 - y0)) / 2;
+  const X = (p) => ox + (p.lon * k - x0) * s;
+  const Y = (p) => oy + (-p.lat - y0) * s;
+
+  const svg = document.getElementById("map");
+  svg.setAttribute("viewBox", `0 0 ${W} ${H}`);
+  el("rect", { x: 0, y: 0, width: W, height: H, fill: "var(--surface-1)" }, svg);
+
+  // Graticule every degree, recessive.
+  const grid = el("g", { stroke: "var(--grid)", "stroke-width": 1 }, svg);
+  for (let lon = Math.ceil(Math.min(...lons)); lon <= Math.max(...lons); lon++) {
+    const gx = ox + (lon * k - x0) * s;
+    el("line", { x1: gx, y1: 0, x2: gx, y2: H }, grid);
+  }
+  for (let lat = Math.ceil(Math.min(...lats)); lat <= Math.max(...lats); lat++) {
+    const gy = oy + (-lat - y0) * s;
+    el("line", { x1: 0, y1: gy, x2: W, y2: gy }, grid);
+  }
+
+  const roleColor = (j) => (P[j].ex ? "var(--existing)" : "var(--new)");
+  const edges = el("g", { "stroke-width": 1.5, "stroke-linecap": "round" }, svg);
+  const dots = el("g", {}, svg);
+  const facs = el("g", {}, svg);
+  const labels = el("g", {}, svg);
+  const hits = el("g", { fill: "transparent" }, svg);
+
+  const maxW = Math.max(...P.map((p) => p.w));
+  const minW = Math.min(...P.map((p) => p.w));
+  const radius = (w) => (maxW > minW ? 4 + 8 * Math.sqrt((w - minW) / (maxW - minW)) : 4.5);
+
+  const edgeEls = P.map((p, i) => {
+    if (p.a === i) return null;
+    return el("line", { x1: X(p), y1: Y(p), x2: X(P[p.a]), y2: Y(P[p.a]), stroke: "var(--edge)" }, edges);
+  });
+  const dotEls = P.map((p, i) => {
+    if (isMedian.has(i)) return null;
+    return el("circle", { cx: X(p), cy: Y(p), r: radius(p.w), fill: "var(--demand)", stroke: "var(--surface-1)", "stroke-width": 2 }, dots);
+  });
+  for (const j of D.medians) {
+    const p = P[j], cx = X(p), cy = Y(p);
+    const attrs = { fill: roleColor(j), stroke: "var(--surface-1)", "stroke-width": 2 };
+    if (p.ex) el("rect", { x: cx - 7, y: cy - 7, width: 14, height: 14, rx: 2, ...attrs }, facs);
+    else el("path", { d: `M${cx} ${cy - 9} L${cx + 9} ${cy} L${cx} ${cy + 9} L${cx - 9} ${cy} Z`, ...attrs }, facs);
+    const left = cx > W * 0.78;
+    const t = el("text", { x: left ? cx - 11 : cx + 11, y: cy + 4, "text-anchor": left ? "end" : "start" }, labels);
+    t.textContent = p.name;
+  }
+
+  // Per-facility aggregates.
+  const agg = new Map(D.medians.map((j) => [j, { n: 0, w: 0, c: 0 }]));
+  P.forEach((p) => {
+    const g = agg.get(p.a);
+    g.n++; g.w += p.w; g.c += p.c;
+  });
+
+  // Tooltip.
+  const tip = document.getElementById("tip");
+  const showTip = (i, ev) => {
+    const p = P[i];
+    tip.replaceChildren();
+    tip.appendChild(h("b", p.name));
+    const rows = [["ID", p.id]];
+    if (isMedian.has(i)) {
+      const g = agg.get(i);
+      rows.push(["Type", p.ex ? "Existing facility" : "New facility"], ["Points served", `${g.n}`], ["Demand served", fmt(g.w, 0)], ["Cost", fmt(g.c, 1)]);
+    } else {
+      rows.push(["Demand", fmt(p.w, 0)], ["Served by", P[p.a].name], ["Distance", `${fmt(p.mi, 1)} mi`], ["Cost", fmt(p.c, 1)]);
+    }
+    for (const [a, b] of rows) {
+      const r = h("div", undefined, "row");
+      r.append(h("span", a), h("span", b));
+      tip.appendChild(r);
+    }
+    tip.style.display = "block";
+    moveTip(ev);
+  };
+  const moveTip = (ev) => {
+    const r = tip.getBoundingClientRect();
+    let x = ev.clientX + 14, y = ev.clientY + 14;
+    if (x + r.width > innerWidth - 8) x = ev.clientX - r.width - 14;
+    if (y + r.height > innerHeight - 8) y = ev.clientY - r.height - 14;
+    tip.style.left = `${x}px`;
+    tip.style.top = `${y}px`;
+  };
+  const hideTip = () => { tip.style.display = "none"; };
+
+  // Highlight a facility's service area.
+  let selected = null;
+  const rowEls = new Map();
+  const highlight = (j) => {
+    selected = selected === j ? null : j;
+    P.forEach((p, i) => {
+      const on = selected === null || p.a === selected;
+      const e = edgeEls[i];
+      if (e) {
+        e.setAttribute("stroke", selected !== null && on ? "var(--edge-strong)" : "var(--edge)");
+        e.setAttribute("stroke-width", selected !== null && on ? 2 : 1.5);
+        e.style.opacity = on ? 1 : 0.25;
+      }
+      if (dotEls[i]) dotEls[i].style.opacity = on ? 1 : 0.25;
+    });
+    for (const [jj, r] of rowEls) r.classList.toggle("sel", jj === selected);
+  };
+
+  // Hit targets larger than the marks; facilities on top.
+  const order = P.map((_, i) => i).sort((a, b) => (isMedian.has(a) ? 1 : 0) - (isMedian.has(b) ? 1 : 0));
+  for (const i of order) {
+    const p = P[i];
+    const r = isMedian.has(i) ? 13 : Math.max(radius(p.w) + 5, 9);
+    const c = el("circle", { cx: X(p), cy: Y(p), r }, hits);
+    c.addEventListener("pointerenter", (ev) => showTip(i, ev));
+    c.addEventListener("pointermove", moveTip);
+    c.addEventListener("pointerleave", hideTip);
+    c.addEventListener("click", () => highlight(isMedian.has(i) ? i : p.a));
+  }
+
+  // Facilities table.
+  document.getElementById("wh").textContent = D.weighted ? "Demand" : "Weight";
+  const fac = document.getElementById("fac");
+  const sorted = [...D.medians].sort((a, b) => agg.get(b).w - agg.get(a).w);
+  for (const j of sorted) {
+    const p = P[j], g = agg.get(j);
+    const tr = document.createElement("tr");
+    const name = h("td");
+    const sw = h("span", undefined, "sw");
+    sw.style.background = roleColor(j);
+    sw.style.borderRadius = p.ex ? "2px" : "0";
+    if (!p.ex) sw.style.transform = "rotate(45deg) scale(0.85)";
+    name.append(sw, document.createTextNode(p.name));
+    tr.append(name, h("td", p.ex ? "Existing" : "New"), h("td", `${g.n}`, "num"), h("td", fmt(g.w, 0), "num"), h("td", fmt(g.c, 1), "num"));
+    tr.addEventListener("click", () => highlight(j));
+    rowEls.set(j, tr);
+    fac.appendChild(tr);
+  }
+
+  // Full assignment table.
+  const all = document.getElementById("all");
+  for (const i of P.map((_, i) => i).sort((a, b) => P[b].mi - P[a].mi)) {
+    const p = P[i];
+    const tr = document.createElement("tr");
+    tr.append(h("td", p.name), h("td", P[p.a].name), h("td", fmt(p.mi, 1), "num"), h("td", fmt(p.c, 1), "num"));
+    tr.addEventListener("click", () => highlight(p.a));
+    all.appendChild(tr);
+  }
+})();
+</script>
+</body>
+</html>
